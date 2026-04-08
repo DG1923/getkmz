@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[oc]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+
+# Node
+node_modules/
+.pnpm-store/
+dist/
+
+# Angular
+.angular/
+frontend/node_modules/*
+frontend/dist/*
+
+# Logs
+*.log
+npm-debug.log
+yarn-error.log
+
+# IDE
+.vscode/settings.json
+.idea/
+.DS_Store
+
+# Docker
+*.env

@@ -1,0 +1,118 @@
+:host {
+  display: block;
+  height: 100vh;
+}
+
+.page {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  height: 100vh;
+}
+
+.sidebar {
+  padding: 20px;
+  background: #111827;
+  color: #f9fafb;
+  overflow: auto;
+}
+
+.sidebar h1 {
+  margin-top: 0;
+  font-size: 24px;
+}
+
+.card {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 14px;
+  margin-top: 16px;
+}
+
+.basemap-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.basemap-actions button {
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  background: transparent;
+  color: #f9fafb;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.basemap-actions button.active {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.map-shell {
+  height: 100vh;
+}
+
+#map {
+  height: 100%;
+  width: 100%;
+}
+
+ul {
+  padding-left: 20px;
+}
+
+.attribute-table-wrap {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+}
+
+.attribute-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.attribute-table th,
+.attribute-table td {
+  text-align: left;
+  padding: 6px 8px;
+  vertical-align: top;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.attribute-table th {
+  position: sticky;
+  top: 0;
+  background: #0f172a;
+}
+
+:host ::ng-deep .kmz-label {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: #39ff14;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+  padding: 0;
+  text-shadow:
+    -1px -1px 0 #000,
+    1px -1px 0 #000,
+    -1px 1px 0 #000,
+    1px 1px 0 #000,
+    0 0 4px #000;
+  white-space: pre-line;
+}
+
+:host ::ng-deep .kmz-label-point {
+  color: #ff38ff;
+}
+
+:host ::ng-deep .kmz-label-line {
+  color: #38e8ff;
+}
+
+:host ::ng-deep .kmz-label-polygon {
+  color: #39ff14;
+}

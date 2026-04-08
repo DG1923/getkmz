@@ -1,0 +1,82 @@
+<div class="page">
+  <aside class="sidebar">
+    <h1>KMZ metadata map</h1>
+    <p>This Angular demo displays KMZ geometry and fetches full feature metadata from FastAPI/PostGIS when a map feature is selected.</p>
+    <div class="card">
+      <h2>Dataset</h2>
+      <p>{{ statsText }}</p>
+    </div>
+    <div class="card">
+      <h2>Latest response</h2>
+      <p>{{ lastResponseText }}</p>
+    </div>
+    <div class="card">
+      <h2>API diagnostic</h2>
+      <p>{{ apiDiagnostic }}</p>
+    </div>
+    <div class="card">
+      <h2>Frontend debug logs</h2>
+      <div class="attribute-table-wrap">
+        <table class="attribute-table">
+          <tbody>
+            <tr *ngFor="let line of frontendLogs">
+              <td>{{ line }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Render mode</h2>
+      <p>{{ mapMode === 'maplibre' ? 'MapLibre vector tiles' : 'Leaflet fallback' }}</p>
+    </div>
+    <div class="card">
+      <h2>Basemap</h2>
+      <div class="basemap-actions">
+        <button type="button" [class.active]="basemapMode === 'satellite'" (click)="setBasemap('satellite')">Satellite</button>
+        <button type="button" [class.active]="basemapMode === 'street'" (click)="setBasemap('street')">Street</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Selected feature</h2>
+      <ng-container *ngIf="selectedFeature; else noSelection">
+        <p><strong>Name:</strong> {{ selectedFeature.name }}</p>
+        <p><strong>Type:</strong> {{ selectedFeature.featureType }}</p>
+        <p><strong>Source:</strong> {{ selectedFeature.sourceFile || '-' }}</p>
+        <p><strong>ID:</strong> {{ selectedFeature.id }}</p>
+        <p><strong>Description:</strong> {{ selectedFeature.description || 'No description' }}</p>
+        <div class="attribute-table-wrap">
+          <table class="attribute-table">
+            <thead>
+              <tr>
+                <th>Attribute</th>
+                <th>Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let row of selectedAttributes">
+                <td>{{ row.key }}</td>
+                <td>{{ row.value }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </ng-container>
+      <ng-template #noSelection>
+        <p>Click a map feature to inspect all attributes.</p>
+      </ng-template>
+    </div>
+    <div class="card">
+      <h2>Production ideas</h2>
+      <ul>
+        <li>Phase 1: viewport-by-viewport API loading for fallback mode</li>
+        <li>Phase 2: MapLibre + vector tiles for the main layer</li>
+        <li>Click keeps fetching detail from FastAPI</li>
+        <li>Phase 3 target: PMTiles or pre-generated MVT + CDN</li>
+      </ul>
+    </div>
+  </aside>
+  <main class="map-shell">
+    <div id="map"></div>
+  </main>
+</div>

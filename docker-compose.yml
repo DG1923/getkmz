@@ -1,0 +1,32 @@
+services:
+  postgis:
+    image: postgis/postgis:16-3.4
+    container_name: getkmz-postgis
+    environment:
+      POSTGRES_DB: gis
+      POSTGRES_USER: gis
+      POSTGRES_PASSWORD: gis
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgis_data:/var/lib/postgresql/data
+      - ./backend/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gis -d gis"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  pg_tileserv:
+    image: pramsey/pg_tileserv:latest
+    container_name: getkmz-pgtileserv
+    environment:
+      DATABASE_URL: postgres://gis:gis@postgis:5432/gis
+    ports:
+      - "7800:7800"
+    depends_on:
+      postgis:
+        condition: service_healthy
+
+volumes:
+  postgis_data:
