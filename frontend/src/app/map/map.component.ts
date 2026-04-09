@@ -2,9 +2,10 @@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AfterViewInit, Component, DestroyRef, OnDestroy, inject } from '@angular/core';
 import * as L from 'leaflet';
-import { debounceTime, Subject, switchMap } from 'rxjs';
+import { debounceTime, of, Subject, switchMap } from 'rxjs';
 import {
   CreateImportJobResponse,
+  FeatureCollectionResponse,
   ImportJobResponse,
   MapApiService,
   MapFeature,
@@ -15,11 +16,14 @@ type AttributeRow = { key: string; value: string };
 type MapMode = 'maplibre' | 'leaflet';
 type BasemapMode = 'street' | 'satellite';
 const ENABLE_MAPLIBRE = true;
+const DETAIL_GEOMETRY_MIN_ZOOM = 15;
 const LABEL_MIN_ZOOM: Record<MapFeature['properties']['featureType'], number> = {
   point: 17,
   line: 16,
   polygon: 15,
 };
+const MAPLIBRE_DETAIL_LAYER_IDS = ['kmz-polygon-fill', 'kmz-polygon-line', 'kmz-line', 'kmz-point'];
+const MAPLIBRE_LABEL_LAYER_IDS = ['kmz-polygon-label', 'kmz-line-label', 'kmz-point-label'];
 
 declare global {
   interface Window {
@@ -78,7 +82,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     if (ENABLE_MAPLIBRE && this.canUseMapLibre()) {
       this.initializeMapLibre();
       this.mapMode = 'maplibre';
-      this.lastResponseText = 'Vector tiles enabled (PostGIS -> pg_tileserv -> MapLibre)';
+      this.lastResponseText = `Vector tiles enabled (detail from zoom ${DETAIL_GEOMETRY_MIN_ZOOM}+)`;
     } else {
       this.initializeLeaflet();
       this.mapMode = 'leaflet';
@@ -136,7 +140,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
           kmz: {
             type: 'vector',
             tiles: [this.api.getVectorTileUrlTemplate()],
-            minzoom: 0,
+            minzoom: DETAIL_GEOMETRY_MIN_ZOOM,
             maxzoom: 22,
           },
         },
@@ -148,6 +152,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
             type: 'fill',
             source: 'kmz',
             'source-layer': this.api.getVectorTileSourceLayer(),
+            minzoom: DETAIL_GEOMETRY_MIN_ZOOM,
             filter: ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false],
             paint: {
               'fill-color': '#3b82f6',
@@ -159,6 +164,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
             type: 'line',
             source: 'kmz',
             'source-layer': this.api.getVectorTileSourceLayer(),
+            minzoom: DETAIL_GEOMETRY_MIN_ZOOM,
             filter: ['match', ['geometry-type'], ['Polygon', 'MultiPolygon'], true, false],
             paint: {
               'line-color': '#1d4ed8',
@@ -170,6 +176,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
             type: 'line',
             source: 'kmz',
             'source-layer': this.api.getVectorTileSourceLayer(),
+            minzoom: DETAIL_GEOMETRY_MIN_ZOOM,
             filter: ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false],
             paint: {
               'line-color': '#2563eb',
@@ -181,6 +188,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
             type: 'circle',
             source: 'kmz',
             'source-layer': this.api.getVectorTileSourceLayer(),
+            minzoom: DETAIL_GEOMETRY_MIN_ZOOM,
             filter: ['match', ['geometry-type'], ['Point', 'MultiPoint'], true, false],
             paint: {
               'circle-color': '#0f766e',
@@ -255,7 +263,11 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     });
 
     this.mapLibreMap.addControl(new maplibregl.NavigationControl(), 'top-right');
-    this.mapLibreMap.on('load', () => this.applyBasemapMode());
+    this.mapLibreMap.on('load', () => {
+      this.applyBasemapMode();
+      this.updateMapLibreZoomState();
+    });
+    this.mapLibreMap.on('zoomend', () => this.updateMapLibreZoomState());
     this.mapLibreMap.on('error', (event: any) => {
       const message = event?.error?.message ?? 'unknown maplibre error';
       this.lastResponseText = `MapLibre error: ${message}`;
@@ -316,13 +328,24 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   private setupLeafletViewportLoading(): void {
     this.viewportChanged$
       .pipe(
-        debounceTime(150),
-        switchMap(() => this.api.getFeatures(this.currentBbox(), this.leafletMap!.getZoom())),
+        debounceTime(300),
+        switchMap(() => {
+          const zoom = this.leafletMap!.getZoom();
+          if (zoom < DETAIL_GEOMETRY_MIN_ZOOM) {
+            return of(this.emptyFeatureCollectionResponse(zoom));
+          }
+          return this.api.getFeatures(this.currentBbox(), zoom);
+        }),
         takeUntilDestroyed(this.destroyRef)
       )
       .subscribe({
         next: (response) => {
           this.featureLayer.clearLayers();
+          if (response.meta.zoom < DETAIL_GEOMETRY_MIN_ZOOM) {
+            this.lastResponseText = `Leaflet fallback hidden below zoom ${DETAIL_GEOMETRY_MIN_ZOOM}; zoom in to load parcel detail`;
+            this.setApiDiagnostic('features', true, `detail suppressed below zoom ${DETAIL_GEOMETRY_MIN_ZOOM}`);
+            return;
+          }
           this.featureLayer.addData(response as GeoJSON.FeatureCollection);
           this.lastResponseText = `Leaflet fallback: ${response.meta.returned}/${response.meta.total_in_view} features in view at zoom ${response.meta.zoom} (limit=${response.meta.limit ?? '-'})`;
           this.setApiDiagnostic('features', true, `${response.meta.returned} items (limit=${response.meta.limit ?? '-'})`);
@@ -527,6 +550,45 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   private currentBbox(): [number, number, number, number] {
     const bounds = this.leafletMap!.getBounds();
     return [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()];
+  }
+
+  private emptyFeatureCollectionResponse(zoom: number): FeatureCollectionResponse {
+    return {
+      type: 'FeatureCollection',
+      features: [],
+      meta: {
+        returned: 0,
+        total_in_view: 0,
+        limit: 0,
+        zoom,
+        bbox: this.currentBbox(),
+      },
+    };
+  }
+
+  private updateMapLibreZoomState(): void {
+    if (!this.mapLibreMap) {
+      return;
+    }
+
+    const zoom = this.mapLibreMap.getZoom();
+    const detailVisible = zoom >= DETAIL_GEOMETRY_MIN_ZOOM;
+    const visibility = detailVisible ? 'visible' : 'none';
+
+    for (const layerId of [...MAPLIBRE_DETAIL_LAYER_IDS, ...MAPLIBRE_LABEL_LAYER_IDS]) {
+      if (this.mapLibreMap.getLayer(layerId)) {
+        this.mapLibreMap.setLayoutProperty(layerId, 'visibility', visibility);
+      }
+    }
+
+    if (detailVisible) {
+      this.lastResponseText = `Vector tiles active at zoom ${zoom.toFixed(1)}; parcel detail enabled`;
+      this.setApiDiagnostic('tile', true, `detail visible from zoom ${DETAIL_GEOMETRY_MIN_ZOOM}+`);
+      return;
+    }
+
+    this.lastResponseText = `Vector tiles hidden below zoom ${DETAIL_GEOMETRY_MIN_ZOOM}; zoom in to load parcel detail`;
+    this.setApiDiagnostic('tile', true, `detail suppressed at zoom ${zoom.toFixed(1)}`);
   }
 
   private styleFeature(feature: GeoJSON.Feature): L.PathOptions {
