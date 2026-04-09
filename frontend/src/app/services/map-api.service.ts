@@ -42,6 +42,38 @@ export interface FeatureCollectionResponse {
   };
 }
 
+export interface ImportJobFile {
+  id: string;
+  originalFilename: string;
+  stagedPath: string;
+  fileSizeBytes: number;
+  fileChecksum: string;
+  status: string;
+  importedFeatureCount: number;
+  errorMessage?: string | null;
+}
+
+export interface ImportJobResponse {
+  id: string;
+  status: 'queued' | 'running' | 'completed' | 'completed_with_warnings' | 'failed';
+  createdAt: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  requestedFileCount: number;
+  importedFileCount: number;
+  importedFeatureCount: number;
+  warningCount: number;
+  errorSummary?: string | null;
+  warnings: string[];
+  files: ImportJobFile[];
+}
+
+export interface CreateImportJobResponse {
+  jobId: string;
+  status: string;
+  requestedFileCount: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class MapApiService {
   private readonly http = inject(HttpClient);
@@ -73,6 +105,18 @@ export class MapApiService {
     return this.http.get<MapFeature>(`${this.baseUrl}/features/${id}`);
   }
 
+  createImportJob(files: File[]): Observable<CreateImportJobResponse> {
+    const formData = new FormData();
+    for (const file of files) {
+      formData.append('files', file, file.name);
+    }
+    return this.http.post<CreateImportJobResponse>(this.buildImportsUrl(), formData);
+  }
+
+  getImportJob(jobId: string): Observable<ImportJobResponse> {
+    return this.http.get<ImportJobResponse>(`${this.buildImportsUrl()}/${jobId}`);
+  }
+
   getVectorTileUrlTemplate(): string {
     return `${this.tilesBaseUrl}/public.kmz_features_tiles/{z}/{x}/{y}.pbf`;
   }
@@ -89,5 +133,10 @@ export class MapApiService {
   private buildTilesBaseUrl(): string {
     const host = globalThis.location?.hostname ?? 'localhost';
     return `http://${host}:7800`;
+  }
+
+  private buildImportsUrl(): string {
+    const host = globalThis.location?.hostname ?? 'localhost';
+    return `http://${host}:8000/api/imports`;
   }
 }

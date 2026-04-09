@@ -38,6 +38,43 @@
       </div>
     </div>
     <div class="card">
+      <h2>Import KMZ</h2>
+      <input #fileInput type="file" accept=".kmz" multiple (change)="onFileSelection($event)" />
+      <div class="upload-actions">
+        <button type="button" [disabled]="isUploading" (click)="uploadSelectedFiles(fileInput)">Upload</button>
+        <button type="button" [disabled]="isUploading" (click)="clearSelectedFiles(fileInput)">Clear</button>
+      </div>
+      <p>{{ uploadMessage }}</p>
+      <p *ngIf="uploadError" class="error-text">{{ uploadError }}</p>
+      <ng-container *ngIf="importJob">
+        <p><strong>Status:</strong> {{ importJob.status }}</p>
+        <p><strong>Files:</strong> {{ importJob.importedFileCount }}/{{ importJob.requestedFileCount }}</p>
+        <p><strong>Features:</strong> {{ importJob.importedFeatureCount }}</p>
+        <p *ngIf="importJob.errorSummary"><strong>Error:</strong> {{ importJob.errorSummary }}</p>
+        <div class="attribute-table-wrap" *ngIf="importJob.files.length">
+          <table class="attribute-table">
+            <thead>
+              <tr>
+                <th>File</th>
+                <th>Status</th>
+                <th>Features</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let file of importJob.files">
+                <td>{{ file.originalFilename }}</td>
+                <td>{{ file.status }}</td>
+                <td>{{ file.importedFeatureCount }}</td>
+              </tr>
+              <tr *ngFor="let warning of importJob.warnings">
+                <td colspan="3">{{ warning }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </ng-container>
+    </div>
+    <div class="card">
       <h2>Selected feature</h2>
       <ng-container *ngIf="selectedFeature; else noSelection">
         <p><strong>Name:</strong> {{ selectedFeature.name }}</p>

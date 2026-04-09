@@ -33,6 +33,12 @@
   gap: 8px;
 }
 
+.upload-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .basemap-actions button {
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 8px;
@@ -45,6 +51,24 @@
 .basemap-actions button.active {
   background: #2563eb;
   border-color: #2563eb;
+}
+
+.upload-actions button {
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  background: transparent;
+  color: #f9fafb;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.upload-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.error-text {
+  color: #fca5a5;
 }
 
 .map-shell {

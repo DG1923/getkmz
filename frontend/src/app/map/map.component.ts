@@ -3,7 +3,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AfterViewInit, Component, DestroyRef, OnDestroy, inject } from '@angular/core';
 import * as L from 'leaflet';
 import { debounceTime, Subject, switchMap } from 'rxjs';
-import { MapApiService, MapFeature, MapStatsResponse } from '../services/map-api.service';
+import {
+  CreateImportJobResponse,
+  ImportJobResponse,
+  MapApiService,
+  MapFeature,
+  MapStatsResponse,
+} from '../services/map-api.service';
 
 type AttributeRow = { key: string; value: string };
 type MapMode = 'maplibre' | 'leaflet';
@@ -61,6 +67,12 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   selectedFeature: MapFeature['properties'] | null = null;
   selectedAttributes: AttributeRow[] = [];
   basemapMode: BasemapMode = 'satellite';
+  selectedUploadFiles: File[] = [];
+  uploadError = '';
+  uploadMessage = 'No import job running';
+  importJob: ImportJobResponse | null = null;
+  isUploading = false;
+  private importJobPollTimer: ReturnType<typeof setTimeout> | null = null;
 
   ngAfterViewInit(): void {
     if (ENABLE_MAPLIBRE && this.canUseMapLibre()) {
@@ -90,6 +102,10 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       this.mapLibreMap.remove();
       this.mapLibreMap = null;
       this.mapLibrePopup = null;
+    }
+    if (this.importJobPollTimer) {
+      clearTimeout(this.importJobPollTimer);
+      this.importJobPollTimer = null;
     }
   }
 
@@ -364,6 +380,55 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.applyBasemapMode();
   }
 
+  onFileSelection(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    const files = input?.files ? Array.from(input.files) : [];
+    this.selectedUploadFiles = files.filter((file) => file.name.toLowerCase().endsWith('.kmz'));
+    this.uploadError = '';
+    if (files.length !== this.selectedUploadFiles.length) {
+      this.uploadError = 'Only .kmz files are supported.';
+    }
+    this.uploadMessage = this.selectedUploadFiles.length
+      ? `${this.selectedUploadFiles.length} file(s) selected`
+      : 'No files selected';
+  }
+
+  clearSelectedFiles(fileInput?: HTMLInputElement): void {
+    this.selectedUploadFiles = [];
+    this.uploadError = '';
+    this.uploadMessage = 'Selection cleared';
+    if (fileInput) {
+      fileInput.value = '';
+    }
+  }
+
+  uploadSelectedFiles(fileInput?: HTMLInputElement): void {
+    if (!this.selectedUploadFiles.length) {
+      this.uploadError = 'Please choose one or more .kmz files first.';
+      return;
+    }
+
+    this.isUploading = true;
+    this.uploadError = '';
+    this.uploadMessage = 'Uploading files...';
+    this.api.createImportJob(this.selectedUploadFiles).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (response: CreateImportJobResponse) => {
+        this.isUploading = false;
+        this.uploadMessage = `Import job queued: ${response.jobId}`;
+        this.importJob = null;
+        this.selectedUploadFiles = [];
+        if (fileInput) {
+          fileInput.value = '';
+        }
+        this.pollImportJob(response.jobId);
+      },
+      error: (error) => {
+        this.isUploading = false;
+        this.uploadError = `Upload failed: ${error?.error?.detail ?? error?.message ?? 'unknown error'}`;
+      },
+    });
+  }
+
   private applyBasemapMode(): void {
     if (this.mapMode === 'maplibre' && this.mapLibreMap) {
       if (typeof this.mapLibreMap.isStyleLoaded === 'function' && !this.mapLibreMap.isStyleLoaded()) {
@@ -397,6 +462,66 @@ export class MapComponent implements AfterViewInit, OnDestroy {
         }
       }
     }
+  }
+
+  private pollImportJob(jobId: string): void {
+    if (this.importJobPollTimer) {
+      clearTimeout(this.importJobPollTimer);
+      this.importJobPollTimer = null;
+    }
+
+    this.api.getImportJob(jobId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (job) => {
+        this.importJob = job;
+        this.uploadMessage = `Import job ${job.status}`;
+        if (job.status === 'completed' || job.status === 'completed_with_warnings') {
+          this.refreshMapDataAfterImport();
+          return;
+        }
+        if (job.status === 'failed') {
+          this.uploadError = job.errorSummary ?? 'Import failed';
+          return;
+        }
+        this.importJobPollTimer = setTimeout(() => this.pollImportJob(jobId), 1500);
+      },
+      error: (error) => {
+        this.uploadError = `Polling failed: ${error?.message ?? 'unknown error'}`;
+      },
+    });
+  }
+
+  private refreshMapDataAfterImport(): void {
+    this.loadStats();
+    if (this.mapMode === 'maplibre' && this.mapLibreMap) {
+      this.reloadMapLibreSource();
+      return;
+    }
+    if (this.mapMode === 'leaflet' && this.leafletMap) {
+      this.viewportChanged$.next();
+    }
+  }
+
+  private reloadMapLibreSource(): void {
+    if (!this.mapLibreMap) {
+      return;
+    }
+
+    const center = this.mapLibreMap.getCenter();
+    const zoom = this.mapLibreMap.getZoom();
+    const bearing = this.mapLibreMap.getBearing();
+    const pitch = this.mapLibreMap.getPitch();
+
+    this.mapLibreMap.remove();
+    this.mapLibreMap = null;
+    this.mapLibrePopup = null;
+    this.initializeMapLibre();
+    this.mapMode = 'maplibre';
+    this.mapLibreMap?.jumpTo({
+      center,
+      zoom,
+      bearing,
+      pitch,
+    });
   }
 
   private currentBbox(): [number, number, number, number] {
