@@ -29,3 +29,5 @@ yarn-error.log
 
 # Docker
 *.env
+
+backend/uploads/*

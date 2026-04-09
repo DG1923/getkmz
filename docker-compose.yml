@@ -8,6 +8,16 @@ services:
       POSTGRES_PASSWORD: gis
     ports:
       - "5432:5432"
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB      # cache hot pages in RAM (default is 128MB)
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=16MB             # sort/hash within queries (default 4MB)
+      - -c
+      - random_page_cost=1.1      # tell planner disk is fast (SSD/volume)
     volumes:
       - postgis_data:/var/lib/postgresql/data
       - ./backend/db/init:/docker-entrypoint-initdb.d:ro

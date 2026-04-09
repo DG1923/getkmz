@@ -4,3 +4,4 @@ geopandas==1.1.1
 pyogrio==0.11.0
 shapely==2.1.1
 psycopg[binary]==3.2.10
+psycopg-pool==3.2.6

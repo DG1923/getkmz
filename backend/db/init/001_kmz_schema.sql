@@ -21,6 +21,13 @@ CREATE INDEX IF NOT EXISTS kmz_features_properties_gin
     ON public.kmz_features
     USING GIN (properties);
 
+-- Pre-computed bbox avoids re-reading geometry for Box2D on every query
+ALTER TABLE public.kmz_features
+    ADD COLUMN IF NOT EXISTS bbox float8[4];
+
+CREATE INDEX IF NOT EXISTS kmz_features_type_name_id_idx
+    ON public.kmz_features (feature_type, name, id);
+
 CREATE TABLE IF NOT EXISTS public.import_jobs (
     id uuid PRIMARY KEY,
     status text NOT NULL,
@@ -47,7 +54,8 @@ CREATE TABLE IF NOT EXISTS public.import_job_files (
     error_message text NULL
 );
 
-CREATE OR REPLACE VIEW public.kmz_features_tiles AS
+DROP VIEW IF EXISTS public.kmz_features_tiles;
+CREATE VIEW public.kmz_features_tiles AS
 SELECT
     id,
     feature_type,
